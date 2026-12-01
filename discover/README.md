@@ -10,6 +10,21 @@ The page, the claim page, the feeds and the Worker claim list are all generated 
 action, adventure, casual, physics, story, trivia, 3d, vibe-coded...), `genre`, `pitch` (<=90 chars, our own words),
 `thumbnail` ("" = emoji tile; never hotlink/copy creator art without OK), `likes`/`reposts`/`views` (snapshot), `status` (`ok` | `down` | `removed`), `kind` = `community`.
 
+## Quality bar (since 2026-11-30): curate first, add rarely
+The page shows only `status: "ok"` games, ranked by `quality` (0-100, real data only). Weak entries are **archived, never deleted**:
+`status: "archived"`, `archived: {reason, at}` with reason `link-dead` | `portal-filler` | `x-post-unavailable` | `no-traction` | `thin-clone`.
+To restore one, set `status: "ok"` and remove `archived`. Formula and rules live in `games.json` → `quality`.
+
+Per game (from the quality pass): `x` = launch-post public metrics {likes, reposts, replies, quotes, bookmarks, views, at},
+`snap0` = the add-time snapshot, `creator_followers`, `health` {code, checked}, `quality`, `q_parts`, `growth` {eng_per_day, views_per_day, days}.
+
+Adding new games: only when the launch post already shows real traction (5+ engagements or 300+ views) **and** the game would score
+`quality >= 40`, plays on the creator's own page (no Playgama/CrazyGames/Y8 re-uploads), and passes the filters above. Zero new games on a day is fine.
+`#NetNetArcade` submissions are still listed and pinned (unless the link is dead).
+
+Plays: the page sends one anonymous beacon per game per browser per UTC day to `POST /v1/discover/play {game}` on the Worker;
+counts are read from `/v1/discover/state` (`plays`) or `/v1/discover/plays`. No cookies, accounts or personal data are stored.
+
 ## 1. Scan X (x namespace `search_posts_all`, max 25 results/call, 30 reads/min, 1000/day)
 `start_time` = yesterday 00:00Z, `sort_order: relevancy`, `post.fields: created_at,public_metrics,entities,author_id`, `expansions: author_id`, `user.fields: username`. Queries:
 - `#NetNetArcade has:links -is:retweet`  (submissions, check first)
@@ -29,7 +44,7 @@ Resolve t.co links: `curl -s -o /dev/null -w '%{url_effective} %{http_code}' -L 
 ## 3. Append and rebuild
 1. Append objects to `games[]`, set `updated` to today.
 2. `python3 discover/build_feeds.py` -> regenerates `feed.json` + `feed.xml`.
-3. `cd server && npm test` (regenerates `src/discover-games.js` from games.json, used by the claim checks), then `CLOUDFLARE_API_TOKEN=<token> npm run deploy` so new games can be claimed.
+3. `cd server && npm test` (regenerates `src/discover-games.js` from games.json, used by the claim checks), then `CLOUDFLARE_API_TOKEN=<token> CLOUDFLARE_ACCOUNT_ID=<account> npx -y wrangler deploy` (wrangler isn't installed locally, so `npm run deploy` fails; run `node build.mjs` first if you skip `npm test`) so new games can be claimed. Token location: see the local-only `DEPLOY.local.md` (not published).
 4. Local check: `python3 -m http.server 8765` in netnet-site, then `node /workspace/pltest/d2.js` (desktop+mobile counts, search, tags, claim, no JS errors).
 5. Push to `main` of yoloboydelis/netnet-games with GitHub `push_files` (max 4 files per call: games.json, feed.json, feed.xml, + index.html if changed); wait for the gh-pages publish before the next push.
 6. Re-run the check against the live URL: `node /workspace/pltest/d2.js https://yoloboydelis.github.io/netnet-games/ -live`.

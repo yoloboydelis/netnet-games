@@ -110,7 +110,9 @@ export default {
       // Voices: posts, votes, bounties live in one SQLite Durable Object (no KV writes, strongly consistent)
       if (p.startsWith('/v1/voices/') || p.startsWith('/v1/discover/')) {
         let body = null, acct = null;
-        if (req.method === 'POST') { body = await req.json(); acct = await account(env, body.secret); if (!acct) return json({ error: 'bad account secret' }, 400); }
+        // anonymous Play counter: no account, no cookies, nothing personal stored (the IP is only used by the rate-limit binding above)
+        const anon = p === '/v1/discover/play';
+        if (req.method === 'POST') { body = await req.json(); if (!anon) { acct = await account(env, body.secret); if (!acct) return json({ error: 'bad account secret' }, 400); } else body = { game: String(body.game || '').slice(0, 80) }; }
         const stub = env.VOICES.get(env.VOICES.idFromName('voices-v1'));
         if (body && p === '/v1/voices/posts') body.oembed = await oembed(body.url);
         if (body && p.startsWith('/v1/discover/claim/')) body.code = await claimCode(env, acct.id, String(body.game || ''));
@@ -163,7 +165,13 @@ export class VoicesDO {
       CREATE TABLE IF NOT EXISTS bvotes(bounty TEXT, acct TEXT, post TEXT, at INTEGER, PRIMARY KEY(bounty, acct));
       CREATE INDEX IF NOT EXISTS pw ON posts(week);
       CREATE TABLE IF NOT EXISTS claims(game TEXT PRIMARY KEY, acct TEXT, handle TEXT, method TEXT, at INTEGER, optin INTEGER DEFAULT 0, accrued INTEGER DEFAULT 0);
-      CREATE TABLE IF NOT EXISTS hidden(game TEXT PRIMARY KEY, reason TEXT, at INTEGER);`); }
+      CREATE TABLE IF NOT EXISTS hidden(game TEXT PRIMARY KEY, reason TEXT, at INTEGER);
+      CREATE TABLE IF NOT EXISTS plays(game TEXT, day INTEGER, n INTEGER DEFAULT 0, PRIMARY KEY(game, day));`); }
+  // per-game Play-click totals: all time, last 7 days, last 30 days, today (UTC days). Counts only, no visitor data.
+  playStats(now) { const d = Math.floor(now / 864e5), out = {}, first = this.rows('SELECT MIN(day) d FROM plays')[0];
+    for (const r of this.rows('SELECT game, SUM(n) total, SUM(CASE WHEN day>? THEN n ELSE 0 END) d7, SUM(CASE WHEN day>? THEN n ELSE 0 END) d30, SUM(CASE WHEN day=? THEN n ELSE 0 END) d1 FROM plays GROUP BY game', d - 7, d - 30, d))
+      out[r.game] = { total: r.total, d7: r.d7, d30: r.d30, d1: r.d1 };
+    return { since: first && first.d != null ? new Date(first.d * 864e5).toISOString().slice(0, 10) : null, games: out }; }
   rows(q, ...a) { return [...this.sql.exec(q, ...a)]; }
   post(r) { const { acct, ...o } = r; return { ...o, metrics: exampleMetrics(r.id) }; }
   async fetch(req) {
@@ -208,8 +216,11 @@ export class VoicesDO {
     const u = new URL(req.url), p = u.pathname.replace('/v1/discover', ''), j = (o, s = 200) => new Response(JSON.stringify(o), { status: s }), now = Date.now();
     const b = req.method === 'POST' ? await req.json() : null, game = b && DGAMES.find(x => x.slug === b.game);
     if (p === '/state') { const c = {}; this.rows('SELECT game, handle, optin, accrued, at FROM claims').forEach(r => c[r.game] = r);
-      return j({ claims: c, hidden: this.rows('SELECT game FROM hidden').map(r => r.game), split: { creator: 85, treasury: 5, pool: 10, label: 'launch rate', example: true } }); }
+      return j({ claims: c, hidden: this.rows('SELECT game FROM hidden').map(r => r.game), plays: this.playStats(now), split: { creator: 85, treasury: 5, pool: 10, label: 'launch rate', example: true } }); }
+    if (p === '/plays') return j(this.playStats(now));
     if (!b) return j({ error: 'not found' }, 404);
+    if (p === '/play') { if (!game) return j({ error: 'unknown game' }, 404); // one row per game per UTC day; the client sends at most 1 per game per browser per day
+      this.sql.exec('INSERT INTO plays(game, day, n) VALUES(?,?,1) ON CONFLICT(game, day) DO UPDATE SET n = n + 1', game.slug, Math.floor(now / 864e5)); return j({ ok: true }); }
     if (p !== '/takedown' && !game) return j({ error: 'unknown game' }, 404);
     if (p === '/claim/start') { const c = this.rows('SELECT * FROM claims WHERE game=?', game.slug)[0]; if (c) return j({ error: 'Already claimed by @' + c.handle }, 409);
       return j({ code: b.code, handle: game.handle, play: game.play }); }
