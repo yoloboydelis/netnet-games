@@ -5,6 +5,19 @@
  "feed_url": "https://yoloboydelis.github.io/netnet-games/discover/feed.json",
  "items": [
   {
+   "id": "spells-long-vigil",
+   "url": "https://spells.pplx.app/",
+   "external_url": "https://x.com/AravSrinivas/status/2128546562112663878",
+   "title": "Spells: The Long Vigil by @AravSrinivas",
+   "content_text": "Cast eleven spells in first person against iron machines in a walled abbey at night. Play: https://spells.pplx.app/ · X post: https://x.com/AravSrinivas/status/2128546562112663878",
+   "date_published": "2026-12-03T00:00:00Z",
+   "tags": [
+    "action",
+    "3d",
+    "vibe-coded"
+   ]
+  },
+  {
    "id": "aphelion-station",
    "url": "https://aphelion.pplx.app/",
    "external_url": "https://x.com/AravSrinivas/status/2127435993674641499",
@@ -609,18 +622,6 @@
     "shooter",
     "survival",
     "3d"
-   ]
-  },
-  {
-   "id": "chuka-hanten-r",
-   "url": "https://izakaya-r.itch.io/chuka-hanten-r",
-   "external_url": "https://x.com/R_popopo01/status/2125109203127984253",
-   "title": "Chuka Hanten R by @R_popopo01",
-   "content_text": "Slice ingredients into the wok; centre cuts score more, bombs end the run. Play: https://izakaya-r.itch.io/chuka-hanten-r · X post: https://x.com/R_popopo01/status/2125109203127984253",
-   "date_published": "2026-11-24T00:00:00Z",
-   "tags": [
-    "arcade",
-    "casual"
    ]
   }
  ]
